@@ -28,6 +28,14 @@ body{font-size:19px;max-width:none}
 @media(orientation:landscape){#game{display:flex;gap:8px;height:calc(100dvh - 16px)}#wrap{flex:1;min-width:0}#view{height:100%}#panel{width:min(42%,400px);overflow:auto}#board:not([style*=none]){height:100%}}
 .tv{padding:0;overflow:hidden}.tv #panel{display:none}.tv #game{display:block;height:100dvh}.tv #view{height:100dvh;width:100vw}.tv #hud{font-size:3vmin}
 .noboard #wrap{display:none}.noboard #panel{width:100%}
+/* v2: tabuleiro 11x11, jogadores, janelas e avisos */
+body{background:linear-gradient(#f6a86b,#3d5a8a 55%,#13293d) fixed}
+#board{grid-template:repeat(11,1fr)/repeat(11,1fr)}#mid{grid-area:2/2/11/11}
+#modal{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:9;padding:10px}#modal:empty{display:none}
+#modal .box{width:min(520px,100%);max-height:92dvh;overflow:auto;background:#13293d}
+#toast{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);background:#fff;color:#13293d;padding:10px 16px;border-radius:30px;font-weight:700;z-index:8;pointer-events:none}#toast:empty{display:none}
+.chip{display:block;width:100%;text-align:left;background:#0a1826;color:#fff;border-left:10px solid}
+.big{font-size:40px;font-weight:800}
 </style></head><body>
 <div id="home">
 <h1>Magnatas da Cidade</h1>
@@ -36,25 +44,27 @@ body{font-size:19px;max-width:none}
 <div class="box"><b>Um celular só, sem internet</b><br>
 <input id="names" value="Ana, Beto" aria-label="Nomes separados por vírgula"><button onclick="local()">Começar</button><button onclick="resume()">Continuar partida</button></div>
 <p id="msg"></p></div>
-<div id="game" hidden><div id="wrap" hidden><canvas id="view"></canvas><div id="hud"></div></div><div id="board"></div><div id="panel"></div></div>
+<div id="modal"></div><div id="toast"></div><div id="game" hidden><div id="wrap" hidden><canvas id="view"></canvas><div id="hud"></div></div><div id="board"></div><div id="panel"></div></div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-const $=i=>document.getElementById(i), k=n=>'$ '+n.toLocaleString('pt-BR');
+const $=i=>document.getElementById(i), k=n=>'R$ '+n.toLocaleString('pt-BR');
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const COL=['#e53935','#1e88e5','#fdd835','#8e24aa','#fb8c00','#00acc1'];
 const GC=['#8d6e63','#4fc3f7','#ec407a','#ff9800','#e53935','#fdd835','#43a047','#3949ab'];
 // espaços: t = tipo, p = preço, g = grupo
 const P=(n,g,p)=>({t:'prop',n,g,p}), C=(n,f)=>({t:'comp',n,p:150000,f}), X=(t,n)=>({t,n});
-const B=[X('start','Início'),P('Rua das Flores',0,60000),X('luck','Sorte'),P('Rua do Porto',0,70000),C('Energia',4000),P('Vila Nova',1,100000),P('Jardim Azul',1,110000),
-X('jail','Detenção'),P('Largo do Sino',2,140000),X('tax','Imposto'),P('Praça Central',2,150000),C('Águas',5000),P('Alto da Serra',3,180000),P('Mirante',3,190000),
-X('free','Feriado'),P('Av. do Lago',4,220000),X('luck','Sorte'),P('Av. das Palmas',4,230000),C('Trens',6000),P('Orla Sul',5,260000),P('Orla Norte',5,270000),
-X('gojail','Vá preso'),P('Parque Real',6,300000),P('Bosque Real',6,310000),X('refund','Restituição'),P('Torre Ouro',7,350000),X('luck','Sorte'),P('Ilha Diamante',7,400000)];
-const CARDS=[['Seu negócio deu lucro',100000],['Você ganhou um prêmio',50000],['Venda de um carro antigo',80000],['Conserto do telhado',-60000],['Multa de trânsito',-30000],['Festa de aniversário',-40000],['Habeas corpus: guarde para sair da detenção','hc'],['Vá direto para a detenção','jail']];
+const B=[X('start','Início'),P('Rua das Flores',0,60000),X('luck','Sorte Azar'),P('Rua do Porto',0,70000),P('Girassóis',0,80000),C('Energia',4000),P('Vila Nova',1,100000),X('luck','Sorte Azar'),P('Jardim Azul',1,110000),P('Vila Verde',1,120000),
+X('jail','Detenção'),P('Largo do Sino',2,140000),X('tax','Imposto'),P('Praça Central',2,150000),P('Estação Velha',2,160000),C('Águas',5000),P('Alto da Serra',3,180000),X('luck','Sorte Azar'),P('Mirante',3,190000),P('Morro do Sol',3,200000),
+X('free','Feriado'),P('Av. do Lago',4,220000),X('luck','Sorte Azar'),P('Av. das Palmas',4,230000),P('Av. dos Ipês',4,240000),C('Trens',6000),P('Orla Sul',5,260000),P('Orla Norte',5,270000),X('luck','Sorte Azar'),P('Orla Leste',5,280000),
+X('gojail','Vá preso'),P('Parque Real',6,320000),P('Bosque Real',6,330000),X('refund','Restituição'),P('Jardim Imperial',6,340000),X('luck','Sorte Azar'),P('Torre Ouro',7,380000),X('tax','Imposto'),P('Cobertura Azul',7,400000),P('Ilha Diamante',7,450000)];
+// cartas: [título, descrição, valor, efeito extra]
+const CARDS=[['Troco esquecido','Você achou dinheiro no bolso.',10000],['Cashback','Suas compras renderam.',20000],['Rifa','Seu número foi sorteado.',40000],['Venda online','Você vendeu móveis usados.',60000],['Bônus','Meta batida no trabalho.',90000],['Aluguel atrasado','Um antigo inquilino pagou.',120000],['Dividendos','Suas ações renderam.',160000],['Herança','Um parente lembrou de você.',250000],['Prêmio de loteria','Que sorte!',400000],['Contrato fechado','Seu negócio cresceu.',200000],['Habeas corpus','Guarde a carta e leve um troco.',20000,'hc'],
+['Estacionamento','Você parou em vaga proibida.',-10000],['Conta de luz','A conta veio alta.',-20000],['Multa de trânsito','Excesso de velocidade.',-40000],['Festa','Você pagou o aniversário.',-60000],['Conserto','O telhado quebrou.',-80000],['Oficina','O carro precisou de motor novo.',-120000],['Reforma','A obra estourou o orçamento.',-180000],['Malha fina','A Receita cobrou a diferença.',-250000],['Enchente','Prejuízo grande no depósito.',-350000],['Blitz','Pague a multa e vá para a detenção.',-50000,'jail']];
 let S,me=null,peer,host_,conns=[];
-const newP=n=>({n,money:1500000,pos:0,jail:0,tries:0,hc:0,out:false});
+const newP=n=>({n,money:2500000,pos:0,jail:0,tries:0,hc:0,out:false});
 const fresh=names=>({pl:names.map(newP),turn:0,own:{},dice:[1,1],rolled:false,buy:false,dbl:0,started:true,cred:null,log:[]});
-const say=t=>{S.log.unshift(t);S.log.length=Math.min(S.log.length,5)};
+const say=t=>{S.log.unshift(t);S.log.length=Math.min(S.log.length,60)};
 const cur=()=>S.pl[S.turn];
 const group=g=>B.map((s,i)=>i).filter(i=>B[i].g===g);
 const rent=i=>{const s=B[i],o=S.own[i];
@@ -62,17 +72,26 @@ const rent=i=>{const s=B[i],o=S.own[i];
  const full=group(s.g).every(j=>S.own[j]?.o===o.o);
  return Math.round(s.p*[full?.2:.1,.5,1.5,3.5,4.5,6][o.h])};
 const hcost=i=>50000*(1+Math.floor(B[i].g/2));
-function jail(p){p.pos=7;p.jail=1;p.tries=0;S.dbl=0;S.rolled=true;say(p.n+' foi para a detenção')}
+const fx=(type,i,msg)=>{S.ev={id:Math.random(),type,i,p:S.turn,msg};say(msg)};
+function jail(p){p.pos=10;p.jail=1;p.tries=0;S.dbl=0;S.rolled=true;say(p.n+' foi para a detenção')}
 function pay(p,v,to){p.money-=v;if(to!=null)S.pl[to].money+=v;if(p.money<0)S.cred=to}
-function move(n){const p=cur(),np=(p.pos+n)%28;if(np<p.pos){p.money+=200000;say(p.n+' recebeu o pró-labore')}p.pos=np;land()}
+function move(n){const p=cur(),np=(p.pos+n)%40;if(np<p.pos){p.money+=200000;say(p.n+' recebeu o pró-labore')}p.pos=np;land()}
 function land(){const p=cur(),i=p.pos,s=B[i],o=S.own[i];
- if(s.p){if(!o)S.buy=true;else if(o.o!==S.turn&&!o.m){const v=rent(i);pay(p,v,o.o);say(`${p.n} pagou ${k(v)} a ${S.pl[o.o].n}`)}}
+ if(s.p){if(!o)S.buy=true;else if(o.o!==S.turn&&!o.m){const v=rent(i);pay(p,v,o.o);fx('rent',i,`${p.n} pagou ${k(v)} de aluguel a ${S.pl[o.o].n}`)}}
  if(s.t=='tax'){pay(p,100000);say(p.n+' pagou imposto')}
  if(s.t=='refund'){p.money+=100000;say(p.n+' recebeu restituição')}
  if(s.t=='gojail')jail(p);
- if(s.t=='luck'){const[t,v]=CARDS[Math.random()*CARDS.length|0];say(p.n+': '+t);
-  if(v=='jail')jail(p);else if(v=='hc')p.hc++;else if(v>0)p.money+=v;else pay(p,-v)}}
+ if(s.t=='luck'){const[t,d,v,e]=CARDS[Math.random()*CARDS.length|0];
+  if(v>0)p.money+=v;else pay(p,-v);
+  if(e=='hc')p.hc++;if(e=='jail')jail(p);
+  S.card={t,d,v,bal:p.money,n:p.n};say(`${p.n}: ${t} (${v>0?'+':'-'}${k(Math.abs(v))})`)}}
 function next(){do S.turn=(S.turn+1)%S.pl.length;while(cur().out);S.rolled=S.buy=false;S.dbl=0;S.cred=null}
+const free=i=>!B[i].p||B[i].t=='comp'||group(B[i].g).every(j=>!S.own[j]?.h);
+function clean(x){const to=Number(x?.to),b=S.pl[to];if(!b||b.out||to===S.turn)return;
+ const list=(a,o)=>[...new Set([].concat(a||[]).map(Number))].every(i=>S.own[i]?.o===o&&free(i))&&[...new Set([].concat(a||[]).map(Number))];
+ const give=list(x.give,S.turn),get=list(x.get,to),ok=(v,m)=>Number.isInteger(v)&&v>=0&&v<=Math.max(0,m);
+ if(!give||!get||!ok(x.pay,cur().money)||!ok(x.ask,b.money)||!(give.length+get.length+x.pay+x.ask))return;
+ return{to,give,get,pay:x.pay,ask:x.ask}}
 const ACT={
  roll(){const p=cur();if(S.rolled||p.money<0)return;
   const d=S.dice=[1+Math.random()*6|0,1+Math.random()*6|0],dbl=d[0]==d[1];S.buy=false;S.rolled=true;
@@ -80,15 +99,25 @@ const ACT={
   if(p.jail){p.tries++;if(!dbl){if(p.tries<3)return;pay(p,50000)}p.jail=0;move(d[0]+d[1]);return}
   if(dbl){if(++S.dbl==3)return jail(p);S.rolled=false}
   move(d[0]+d[1])},
- buy(){const p=cur(),s=B[p.pos];if(!S.buy||p.money<s.p)return;p.money-=s.p;S.own[p.pos]={o:S.turn,h:0,m:false};S.buy=false;say(p.n+' comprou '+s.n)},
+ buy(){const p=cur(),s=B[p.pos];if(!S.buy||p.money<s.p)return;p.money-=s.p;S.own[p.pos]={o:S.turn,h:0,m:false};S.buy=false;fx('buy',p.pos,`${p.n} comprou ${s.n} por ${k(s.p)}`)},
  card(){const p=cur();if(p.jail&&p.hc){p.hc--;p.jail=0;say(p.n+' usou o habeas corpus')}},
  build(i){const o=S.own[i],s=B[i];if(!o||o.o!==S.turn||s.t!='prop'||o.h>4)return;
   const g=group(s.g),total=Object.values(S.own).reduce((a,x)=>a+x.h,0);
-  if(total<80&&cur().money>=hcost(i)&&g.every(j=>S.own[j]?.o===S.turn&&!S.own[j].m&&S.own[j].h>=o.h)){o.h++;cur().money-=hcost(i)}},
+  if(total<120&&cur().money>=hcost(i)&&g.every(j=>S.own[j]?.o===S.turn&&!S.own[j].m&&S.own[j].h>=o.h)){o.h++;cur().money-=hcost(i);fx('house',+i,`${cur().n} construiu em ${s.n}`)}},
  sell(i){const o=S.own[i];if(o?.o===S.turn&&o.h&&group(B[i].g).every(j=>S.own[j].h<=o.h)){o.h--;cur().money+=hcost(i)/2}},
  mort(i){const o=S.own[i],p=cur(),v=B[i].p/2;if(o?.o!==S.turn)return;
   if(o.m){if(p.money>=v*1.2){p.money-=v*1.2;o.m=false}}
   else if(B[i].t=='comp'||group(B[i].g).every(j=>!S.own[j]?.h)){o.m=true;p.money+=v}},
+ ok(){S.card=null},
+ pass(){S.buy=false;say(cur().n+' não comprou '+B[cur().pos].n)},
+ // negociação: valida, propõe, aceita ou recusa
+ offer(x){const t=clean(x);if(t){S.trade=t;say(`${cur().n} enviou proposta a ${S.pl[t.to].n}`)}},
+ cancel(){S.trade=null},
+ answer(yes){const t=S.trade;if(!t)return;S.trade=null;const a=cur(),b=S.pl[t.to];
+  if(!yes||!clean(t))return say(b.n+' recusou a proposta');
+  t.give.forEach(i=>S.own[i].o=t.to);t.get.forEach(i=>S.own[i].o=S.turn);
+  a.money+=t.ask-t.pay;b.money+=t.pay-t.ask;
+  fx('trade',0,`Negócio fechado entre ${a.n} e ${b.n}: ${[...t.give,...t.get].map(i=>B[i].n).join(', ')||'só dinheiro'}; ${a.n} pagou ${k(t.pay)} e recebeu ${k(t.ask)}`)},
  end(){if(S.rolled&&cur().money>=0)next()},
  broke(){const p=cur(),c=S.cred;if(p.money>=0)return;
   if(c!=null)S.pl[c].money+=p.money;
@@ -97,10 +126,10 @@ const ACT={
   p.out=true;say(p.n+' faliu');next()}
 };
 function act(a,x){if(me!==null&&!host_){conns[0].send({a,x});return}apply(a,x)}
-function apply(a,x){if(!S.started||S.pl.filter(p=>!p.out).length<2)return;ACT[a](x);sync()}
-function sync(){conns.forEach(c=>c.open&&c.send({S,you:c.idx}));if(me===null)try{localStorage.mg=JSON.stringify(S)}catch(e){}draw()}
+function apply(a,x){if(!S.started||S.pl.filter(p=>!p.out).length<2)return;if(S.card&&a!='ok')return;if(S.trade&&a!='answer'&&a!='cancel')return;ACT[a](x);sync()}
+function sync(){conns.forEach(c=>c.open&&c.send({S,you:c.idx}));if(me===null)try{localStorage.mg2=JSON.stringify(S)}catch(e){}draw()}
 function local(){const n=$('names').value.split(',').map(s=>s.trim()).filter(Boolean).slice(0,6);if(n.length<2)return $('msg').textContent='Digite de 2 a 6 nomes.';S=fresh(n);sync()}
-function resume(){try{S=JSON.parse(localStorage.mg);draw()}catch(e){$('msg').textContent='Nenhuma partida salva.'}}
+function resume(){try{S=JSON.parse(localStorage.mg2);draw()}catch(e){$('msg').textContent='Nenhuma partida salva.'}}
 let room;
 function host(){if(!window.Peer)return $('msg').textContent='Sem internet: o modo online não carregou.';
  room=Math.random().toString(36).slice(2,7).toUpperCase().padEnd(5,'X');host_=true;me=0;
@@ -113,7 +142,7 @@ function host(){if(!window.Peer)return $('msg').textContent='Sem internet: o mod
     const back=S.pl.findIndex((q,j)=>j&&q.n===n&&!conns.some(x=>x.idx===j&&x.open));
     if(back>0)c.idx=back;else{if(S.started||S.pl.length>5||S.pl.some(q=>q.n===n))return c.close();c.idx=S.pl.length;S.pl.push(newP(n))}
     conns=conns.filter(x=>x.idx!==c.idx);conns.push(c);sync()}
-   else if(c.idx===S.turn&&Object.hasOwn(ACT,d.a))apply(d.a,d.x)});
+   else if(c.idx===(d.a=='answer'?S.trade?.to:S.turn)&&Object.hasOwn(ACT,d.a))apply(d.a,d.x)});
   c.on('close',()=>say('Um jogador desconectou'))})}
 function join(tv){if(!window.Peer)return $('msg').textContent='Sem internet: o modo online não carregou.';
  room=$('code').value.trim().toUpperCase();$('msg').textContent='Conectando…';peer=new Peer();
@@ -123,33 +152,66 @@ function join(tv){if(!window.Peer)return $('msg').textContent='Sem internet: o m
   c.on('data',d=>{S=d.S;me=d.you;draw()});
   c.on('close',()=>alert('Conexão encerrada. Recarregue e entre com o mesmo nome e código.'))})}
 function start(){if(S.pl.length>1){S.started=true;sync()}}
-function info(i){const s=B[i],o=S.own[i];alert(s.n+(s.p?`\nPreço: ${k(s.p)}\n${o?'Dono: '+S.pl[o.o].n:'Sem dono'}${o&&!o.m&&s.t=='prop'?'\nAluguel: '+k(rent(i)):''}`:''))}
-const xy=i=>i<8?[8,8-i]:i<15?[15-i,1]:i<22?[1,i-13]:[i-20,8];
+let V=null,key='',seen;
+function info(i){V={type:'prop',i};pop()}
+function open_(type,x){V={type,...x};pop()}
+const close_=()=>{V=null;pop()};
+const xy=i=>i<=10?[11,11-i]:i<=20?[21-i,1]:i<=30?[1,i-19]:[i-29,11];
 const btn=(t,a,x,off)=>`<button ${off?'disabled':''} onclick="act('${a}',${x??0})">${t}</button>`;
+const ui=(t,f,off)=>`<button ${off?'disabled':''} onclick="${f}">${t}</button>`;
+const nm=i=>esc(S.pl[i].n), owned=j=>Object.keys(S.own).map(Number).filter(i=>S.own[i].o===j);
+const houses=o=>o.h>4?'🏨':'🏠'.repeat(o.h);
+function propHtml(i){const s=B[i],o=S.own[i];if(!s.p)return `<h2>${s.n}</h2>`;
+ return `<h2 style="border-bottom:10px solid ${GC[s.g]||'#888'}">${s.n}</h2>Preço: <b>${k(s.p)}</b><br>`+
+ (s.t=='comp'?`Aluguel: dados × ${k(s.f)} (dobra com as 3)`:`Aluguel: ${k(s.p*.1)} · grupo completo ${k(s.p*.2)}<br>1 a 4 casas: ${[.5,1.5,3.5,4.5].map(m=>k(s.p*m)).join(' / ')}<br>Hotel: ${k(s.p*6)} · Casa custa ${k(hcost(i))}`)+
+ `<br>Dono: ${o?nm(o.o)+' '+houses(o)+(o.m?' (hipotecado)':''):'sem dono'}`}
+function tradeForm(){const others=S.pl.map((q,j)=>j).filter(j=>j!==S.turn&&!S.pl[j].out);V.to??=others[0];
+ const list=(j,c)=>owned(j).filter(free).map(i=>`<label style="display:block"><input type="checkbox" class="${c}" value="${i}" style="min-height:0"> ${B[i].n}</label>`).join('')||'<small>nenhum disponível</small>';
+ return `<h2>Negociar</h2>Com: <select onchange="V.to=+this.value;pop()">${others.map(j=>`<option value="${j}" ${j===V.to?'selected':''}>${nm(j)}</option>`).join('')}</select>
+ <p><b>Você oferece</b></p>${list(S.turn,'give')}<input id="pay" type="number" min="0" step="10000" placeholder="Dinheiro oferecido">
+ <p><b>Você quer receber</b></p>${list(V.to,'get')}<input id="ask" type="number" min="0" step="10000" placeholder="Dinheiro pedido"><br>${ui('Revisar','review()')}${ui('Fechar','close_()')}`}
+const summary=t=>`<p><b>${nm(S.turn)} entrega:</b> ${t.give.map(i=>B[i].n).join(', ')||'nenhum imóvel'} + ${k(t.pay)}</p><p><b>${nm(t.to)} entrega:</b> ${t.get.map(i=>B[i].n).join(', ')||'nenhum imóvel'} + ${k(t.ask)}</p>`;
+function review(){const ids=c=>[...document.querySelectorAll('.'+c+':checked')].map(e=>+e.value);
+ const t=clean({to:V.to,give:ids('give'),get:ids('get'),pay:+$('pay').value,ask:+$('ask').value});
+ if(!t)return alert('Proposta inválida: escolha algo e confira os saldos.');V={type:'review',t};pop()}
+function send(){const t=V.t;V=null;act('offer',t)}
+// decide qual janela mostrar; espera a animação terminar
+function pop(){if(!S||!S.started)return;
+ if(S.ev&&S.ev.id!==seen){seen=S.ev.id;const m=S.ev.msg;$('toast').textContent=m;setTimeout(()=>{if($('toast').textContent===m)$('toast').textContent=''},3500)}
+ const mine=me===null||me===S.turn,p=cur(),c=S.card,t=S.trade,busy=G?.busy();
+ if(V&&(V.type=='trade'||V.type=='review')&&(!mine||t||c))V=null;
+ let h='';
+ if(c&&!busy)h=`<h2>🎴 ${c.t}</h2><p>${esc(c.n)}: ${c.d}</p><div class="big" style="color:${c.v>0?'#4ade80':'#ff6b6b'}">${c.v>0?'+':'-'} ${k(Math.abs(c.v))}</div><p>Novo saldo: <b>${k(c.bal)}</b></p>${mine?btn('Continuar','ok'):''}`;
+ else if(t&&(me===null||me===t.to))h=`<h2>${nm(t.to)}, aceita a proposta?</h2>${summary(t)}${btn('Aceitar','answer',1)}${btn('Recusar','answer',0)}`;
+ else if(t&&mine)h=`<h2>Aguardando ${nm(t.to)}…</h2>${btn('Cancelar proposta','cancel')}`;
+ else if(V?.type=='trade')h=tradeForm();
+ else if(V?.type=='review')h=`<h2>Resumo</h2>${summary(V.t)}${ui('Enviar','send()')}${ui('Voltar',"open_('trade')")}`;
+ else if(V?.type=='prop')h=propHtml(V.i)+'<br>'+ui('Fechar','close_()');
+ else if(V?.type=='player'){const q=S.pl[V.j];h=`<h2 style="color:${COL[V.j]}">● ${nm(V.j)}</h2>Saldo: <b>${k(q.money)}</b><br>Casa: ${B[q.pos].n}${q.jail?' (detido)':''}<br>Habeas corpus: ${q.hc}<p>${owned(V.j).map(i=>B[i].n+' '+houses(S.own[i])+(S.own[i].m?' (hip.)':'')).join('<br>')||'Sem imóveis'}</p>${ui('Fechar','close_()')}`}
+ else if(V?.type=='log')h=`<h2>Histórico</h2>${S.log.map(l=>`<p>${esc(l)}</p>`).join('')}${ui('Fechar','close_()')}`;
+ else if(S.buy&&mine&&!busy){const s=B[p.pos];h=propHtml(p.pos)+`<p>Seu saldo: ${k(p.money)}</p>${btn('Comprar','buy',0,p.money<s.p)}${btn('Não comprar','pass')}`}
+ const nk=h&&JSON.stringify([V,c,t,S.buy,S.turn,me,p.money,S.log[0]]);
+ if(nk!==key||!h){key=nk;$('modal').innerHTML=h?'<div class="box">'+h+'</div>':''}}
+setInterval(pop,300);
 function draw(){$('home').hidden=true;$('game').hidden=false;
  const p=cur(),mine=me===null||me===S.turn,alive=S.pl.filter(q=>!q.out),over=S.started&&alive.length<2;
  $('board').innerHTML=B.map((s,i)=>{const o=S.own[i],[r,c]=xy(i);
-  return `<div class="c" onclick="info(${i})" style="grid-area:${r}/${c};border-color:${GC[s.g]||''};${o?'box-shadow:inset 0 0 0 2px '+COL[o.o]:''}">${s.n}<br>${o?(o.m?'hip.':o.h>4?'🏨':'🏠'.repeat(o.h)):''}<br>${S.pl.map((q,j)=>!q.out&&q.pos==i?`<i class="p" style="background:${COL[j]}"></i>`:'').join('')}</div>`}).join('')
-  +`<div id="mid"><div id="dice">${S.dice.map(d=>'⚀⚁⚂⚃⚄⚅'[d-1]).join(' ')}</div>${S.log.map(l=>`<small>${esc(l)}</small>`).join('')}</div>`;
- let h='';
- if(!S.started)h=`<div class="box">Código da sala: <h1>${room}</h1><button onclick="invite()">Enviar convite</button> ${me===0?'<button onclick="start()">Começar partida</button> (mínimo 2)':'Aguardando o anfitrião…'}</div>`;
- else if(over)h=`<div class="box"><h1>${esc(alive[0].n)} venceu!</h1><button onclick="location.reload()">Novo jogo</button></div>`;
- else{h=`<div class="box"><b style="color:${COL[S.turn]}">●</b> Vez de <b>${esc(p.n)}</b>${p.jail?' (detido)':''}<br>`;
-  if(mine){h+=btn('Jogar dados','roll',0,S.rolled||p.money<0);
-   if(S.buy)h+=btn(`Comprar ${B[p.pos].n} (${k(B[p.pos].p)})`,'buy',0,p.money<B[p.pos].p);
-   if(p.jail&&p.hc&&!S.rolled)h+=btn('Usar habeas corpus','card');
-   h+=btn('Encerrar vez','end',0,!S.rolled||p.money<0);
-   if(p.money<0)h+='<p>Saldo negativo: venda casas ou hipoteque.</p>'+btn('Declarar falência','broke');
-  }
-  h+='</div>';const v=me===null?S.turn:me;
-  h+='<div class="box"><b>'+(me===null?'Imóveis de '+esc(p.n):'Seus imóveis')+'</b>';
-  for(const i in S.own){const o=S.own[i];if(o.o!==v)continue;
-   h+=`<div>${B[i].n}${o.m?' (hipotecado)':''} ${o.h>4?'🏨':'🏠'.repeat(o.h)}<br>`+(mine?(B[i].t=='prop'?btn('+ casa '+k(hcost(+i)),'build',i,o.h>4)+btn('Vender casa','sell',i,!o.h):'')+btn(o.m?'Resgatar':'Hipotecar','mort',i):'')+'</div>'}
+  return `<div class="c" onclick="info(${i})" style="grid-area:${r}/${c};border-color:${GC[s.g]||''};${o?'box-shadow:inset 0 0 0 2px '+COL[o.o]:''}">${s.n}<br>${o?houses(o):''}<br>${S.pl.map((q,j)=>!q.out&&q.pos==i?`<i class="p" style="background:${COL[j]}"></i>`:'').join('')}</div>`}).join('')
+  +`<div id="mid"><div id="dice">${S.dice.map(d=>'⚀⚁⚂⚃⚄⚅'[d-1]).join(' ')}</div></div>`;
+ let h=S.pl.map((q,j)=>`<button class="chip" style="border-color:${COL[j]}" onclick="open_('player',{j:${j}})">${esc(q.n)}${me===j?' (você)':''}: <b>${q.out?'faliu':k(q.money)}</b><br><small>${B[q.pos].n} · ${owned(j).length} imóveis</small></button>`).join('');
+ if(!S.started)h=`<div class="box">Código da sala: <h1>${room}</h1><button onclick="invite()">Enviar convite</button> ${me===0?'<button onclick="start()">Começar partida</button> (mínimo 2)':'Aguardando o anfitrião…'}</div>`+h;
+ else if(over)h=`<div class="box"><h1>${esc(alive[0].n)} venceu!</h1><button onclick="location.reload()">Novo jogo</button></div>`+h;
+ else{let a=`<div class="box"><b style="color:${COL[S.turn]}">●</b> Vez de <b>${esc(p.n)}</b>${p.jail?' (detido)':''}<br>`;
+  if(mine){a+=btn('Jogar dados','roll',0,S.rolled||p.money<0)+btn('Encerrar vez','end',0,!S.rolled||p.money<0)+ui('🤝 Negociar',"open_('trade')");
+   if(p.jail&&p.hc&&!S.rolled)a+=btn('Usar habeas corpus','card');
+   if(p.money<0)a+='<p>Saldo negativo: venda, hipoteque ou negocie.</p>'+btn('Declarar falência','broke')}
+  a+='</div>';const v=me===null?S.turn:me;
+  h=a+h+'<div class="box"><b>Imóveis de '+nm(v)+'</b>';
+  for(const i of owned(v)){const o=S.own[i];
+   h+=`<div>${ui(B[i].n,`info(${i})`)} ${houses(o)}${o.m?' (hip.)':''}`+(mine?(B[i].t=='prop'?btn('+ casa','build',i,o.h>4)+btn('Vender casa','sell',i,!o.h):'')+btn(o.m?'Resgatar':'Hipotecar','mort',i):'')+'</div>'}
   h+='</div>'}
- if(me>=0&&me!==null&&S.pl[me])h='<div class="box">'+esc(S.pl[me].n)+'<div class="money">'+k(S.pl[me].money)+'</div></div>'+h+'<button onclick="document.body.classList.toggle(\'noboard\')">Mostrar/ocultar tabuleiro</button>';
- else if(me===null)h+='<div class="box">'+S.pl.map((q,j)=>`<div><b style="color:${COL[j]}">●</b> ${esc(q.n)}: ${q.out?'faliu':k(q.money)}</div>`).join('')+'</div>';
- h+='<button onclick="full()">Tela cheia deitada</button>';
- $('panel').innerHTML=h}
+ h+=ui('📜 Histórico',"open_('log')")+`<button onclick="document.body.classList.toggle('noboard')">Mostrar/ocultar tabuleiro</button><button onclick="full()">Tela cheia deitada</button>`;
+ $('panel').innerHTML=h;pop()}
 function invite(){const u=location.href.split('?')[0]+'?sala='+room,t='Entre no meu jogo! Código: '+room;
  if(!location.protocol.startsWith('http'))return prompt('Envie este código:',room);
  navigator.share?navigator.share({text:t,url:u}).catch(()=>{}):prompt('Copie o convite:',u)}
@@ -164,47 +226,59 @@ function tex(w,h,f){const c=document.createElement('canvas');c.width=w;c.height=
 const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.5});
 function mesh(g,m,x,y,z,to){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;to.add(o);return o}
 const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
-const at=i=>{const[r,c]=xy(i);return[c-4.5,r-4.5]};
+const at=i=>{const[r,c]=xy(i);return[c-6,r-6]};
 function init3d(){
  const cv=$('view'),R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true}),sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,.1,100);
  R.setPixelRatio(Math.min(devicePixelRatio,2));let W=0,H=0;R.shadowMap.enabled=true;
  sc.add(new THREE.HemisphereLight(0xffffff,0x334455,.75));const sun=new THREE.DirectionalLight(0xfff0d0,.65);sun.position.set(4,9,5);sun.castShadow=true;sc.add(sun);
- mesh(box(8.4,.4,8.4),mat(0x5a3418),0,-.25,0,sc);mesh(box(6,.06,6),mat(0x0f6b52),0,-.02,0,sc);
- const logo=mesh(new THREE.PlaneGeometry(5,2.5),new THREE.MeshBasicMaterial({transparent:true,map:tex(512,256,x=>{x.fillStyle='#f0cc6a';x.textAlign='center';x.font='bold 84px Georgia';x.fillText('Magnatas',256,110);x.font='44px Georgia';x.fillText('da Cidade',256,180)})}),0,.02,-1.2,sc);
+ mesh(box(11.4,.6,11.4),mat(0x5a3418),0,-.35,0,sc);mesh(box(9,.06,9),mat(0x6cbf4b),0,-.02,0,sc);
+ const logo=mesh(new THREE.PlaneGeometry(7,3.5),new THREE.MeshBasicMaterial({transparent:true,map:tex(512,256,x=>{x.fillStyle='#fff';x.strokeStyle='#13293d';x.textAlign='center';x.font='bold 84px Georgia';x.fillText('Magnatas',256,110);x.font='44px Georgia';x.fillText('da Cidade',256,180)})}),0,.02,-1.2,sc);
  logo.rotation.x=-Math.PI/2;
  const tiles=B.map((s,i)=>{const[x,z]=at(i),side=mat(0xb8ad92),top=new THREE.MeshStandardMaterial({map:tex(256,256,c=>{
    c.fillStyle='#fbf5e4';c.fillRect(0,0,256,256);c.fillStyle=GC[s.g]||'#13293d';c.fillRect(0,0,256,44);
    c.fillStyle='#17222b';c.textAlign='center';c.font='bold 62px sans-serif';s.n.split(' ').forEach((t,j)=>c.fillText(t,128,104+j*60,250));
    if(s.p){c.font='bold 46px sans-serif';c.fillText(s.p/1000+' mil',128,244)}})});
   const m=mesh(box(.96,.2,.96),[side,side,top,side,side,side],x,0,z,sc);m.i=i;return m});
- const pawns=COL.map(col=>{const g=new THREE.Group(),m=mat(col);mesh(new THREE.CylinderGeometry(.07,.17,.36,16),m,0,.18,0,g);mesh(new THREE.SphereGeometry(.11,16,12),m,0,.45,0,g);g.visible=false;g.at=0;g.t=0;sc.add(g);return g});
+ const pawns=COL.map(col=>{const g=new THREE.Group(),m=mat(col);mesh(new THREE.CylinderGeometry(.07,.17,.36,16),m,0,.18,0,g);mesh(new THREE.SphereGeometry(.11,16,12),m,0,.45,0,g);mesh(new THREE.CylinderGeometry(.09,.13,.1,12),mat(0x222222),0,.57,0,g);g.scale.setScalar(1.15);g.visible=false;g.at=0;g.t=0;sc.add(g);return g});
  const faces=[3,4,1,6,2,5].map(v=>new THREE.MeshStandardMaterial({map:tex(128,128,c=>{c.fillStyle='#fff';c.fillRect(0,0,128,128);c.fillStyle='#b3202a';
   ({1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]})[v].forEach(k=>{c.beginPath();c.arc(30+34*(k%3),30+34*(k/3|0),13,0,7);c.fill()})})}));
  const dice=[-.55,.55].map(x=>mesh(box(.7,.7,.7),faces,x,.36,1.1,sc));
  const built=new THREE.Group();sc.add(built);
- let yaw=0,pitch=.85,dist=12,px,py,moved,roll=0,n=S.n;
+ let yaw=.785,pitch=.78,dist=18,px,py,moved,roll=0,n=S.n;
  cv.onpointerdown=e=>{px=e.clientX;py=e.clientY;moved=0;cv.setPointerCapture(e.pointerId)};
  cv.onpointermove=e=>{if(!e.buttons)return;const dx=e.clientX-px,dy=e.clientY-py;moved+=Math.abs(dx)+Math.abs(dy);yaw-=dx*.008;pitch=Math.min(1.5,Math.max(.5,pitch+dy*.006));px=e.clientX;py=e.clientY};
  cv.onpointerup=e=>{if(moved>8)return;const b=cv.getBoundingClientRect(),ray=new THREE.Raycaster();ray.setFromCamera({x:(e.clientX-b.left)/b.width*2-1,y:1-(e.clientY-b.top)/b.height*2},cam);const h=ray.intersectObjects(tiles)[0];if(h)info(h.object.i)};
  const ROT=[[0,0,0],[-1.5708,0,0],[0,0,1.5708],[0,0,-1.5708],[1.5708,0,0],[3.1416,0,0]];
+ // animações: placa "VENDE-SE" retirada na compra; casa voando até o terreno
+ let ev=S.ev?.id,anim=null;
+ function play(e){const[x,z]=at(e.i),o=new THREE.Group();sc.add(o);
+  if(e.type=='buy'){mesh(box(.08,.7,.08),mat(0x6d4c2f),0,.35,0,o);mesh(box(.9,.45,.08),new THREE.MeshStandardMaterial({map:tex(256,128,c=>{c.fillStyle='#d32f2f';c.fillRect(0,0,256,128);c.fillStyle='#fff';c.font='bold 46px sans-serif';c.textAlign='center';c.fillText('VENDE-SE',128,80)})}),0,.85,0,o);o.rotation.y=.785}
+  else{mesh(box(.8,.6,.8),mat(0x2e9e4f),0,.3,0,o);mesh(new THREE.ConeGeometry(.65,.5,4),mat(0xc0392b),0,.85,0,o).rotation.y=.785}
+  anim={o,x,z,t:0,type:e.type,i:e.i}}
  R.setAnimationLoop(()=>{
-  if(cv.clientWidth&&(cv.clientWidth!==W||cv.clientHeight!==H)){W=cv.clientWidth;H=cv.clientHeight;R.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();dist=W<H?12/cam.aspect:12}
+  if(S.ev&&S.ev.id!==ev&&!roll&&S.n===n){const e=S.ev;if(!pawns.some((g,j)=>S.pl[j]&&!S.pl[j].out&&g.at!==S.pl[j].pos)){ev=e.id;if(e.type=='buy'||e.type=='house')play(e)}}
+  if(anim){const a=anim,t=a.t+=.011,u=Math.min(1,t/.7);
+   if(a.type=='house'){a.o.position.set(a.x*u,3.5*(1-u)+Math.sin(u*3.14),a.z*u);a.o.scale.setScalar(1.8-1.4*u);a.o.rotation.y=u*6.28}
+   else a.o.position.set(a.x+.25,t<.4?.1:.1+(t-.4)*5,a.z);
+   const g=pawns[S.ev.p];if(a.type=='buy'&&g)g.rotation.z=t<.6?Math.sin(t*25)*.3:0;
+   if(t>=1){sc.remove(a.o);anim=null;if(g)g.rotation.z=0}}
+  if(cv.clientWidth&&(cv.clientWidth!==W||cv.clientHeight!==H)){W=cv.clientWidth;H=cv.clientHeight;R.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();dist=Math.max(17.5,22/cam.aspect)}
   if(S.n!==n){n=S.n;roll=50}
   dice.forEach((d,k)=>{if(roll){d.rotation.x+=.3+k*.05;d.rotation.z+=.25;d.position.y=.36+Math.sin(roll/50*3.14)*1.3}else{d.rotation.set(...ROT[S.dice[k]-1]);d.position.y=.36}});
   if(roll)roll--;
   pawns.forEach((g,j)=>{const q=S.pl[j];g.visible=!!q&&!q.out;if(!g.visible)return;
-   if(!roll&&g.at!==q.pos){g.t+=.09;if(g.t>=1){g.t=0;g.at=(g.at+1)%28}}
-   const a=at(g.at),b=at(g.at===q.pos?g.at:(g.at+1)%28),ox=(j%3-1)*.26,oz=j<3?.05:.33;
+   if(!roll&&g.at!==q.pos){g.t+=.09;if(g.t>=1){g.t=0;g.at=(g.at+1)%40}}
+   const a=at(g.at),b=at(g.at===q.pos?g.at:(g.at+1)%40),ox=(j%3-1)*.26,oz=j<3?.05:.33;
    g.position.set(a[0]+(b[0]-a[0])*g.t+ox,.1+Math.sin(g.t*3.14)*.4,a[1]+(b[1]-a[1])*g.t+oz)});
   cam.position.set(Math.sin(yaw)*Math.cos(pitch)*dist,Math.sin(pitch)*dist,Math.cos(yaw)*Math.cos(pitch)*dist);cam.lookAt(0,0,0);R.render(sc,cam)});
- return{built}}
+ return{built,busy:()=>roll>0||S.n!==n||!!anim||pawns.some((g,j)=>g.visible&&S.pl[j]&&g.at!==S.pl[j].pos)}}
 function draw3(){
  G=G||init3d();const g=G.built;g.clear();
  for(const i in S.own){const o=S.own[i],[x,z]=at(+i);
   mesh(box(.9,.08,.12),mat(o.m?0x777777:COL[o.o]),x,.13,z+.42,g);
   const hotel=o.h>4;for(let k=0;k<(hotel?1:o.h);k++){const hx=hotel?x:x-.33+k*.22,w=hotel?.5:.18,col=hotel?0xc62828:0x2e9e4f;
    mesh(box(w,w,w),mat(col),hx,.1+w/2,z-.28,g);mesh(new THREE.ConeGeometry(w*.8,w*.7,4),mat(0x6d2b1f),hx,.1+w*1.35,z-.28,g).rotation.y=.785}}
- $('hud').innerHTML=(S.started?'<b>Vez de '+esc(cur().n)+'</b>':'<b>Sala '+(room||'')+'</b>')+'<br>'+S.log.slice(0,3).map(esc).join('<br>')}
+ $('hud').innerHTML=(S.started?'<b>Vez de '+esc(cur().n)+'</b>':'<b>Sala '+(room||'')+'</b>')+'<br>'+S.log.slice(0,3).map(esc).join('<br>')+(me===-1?'<br>'+S.pl.map((q,j)=>`<b style="color:${COL[j]}">● ${esc(q.n)} ${k(q.money)}</b>`).join(' '):'')}
 const draw2=draw;
 draw=function(){document.body.classList.toggle('tv',me===-1);draw2();if(!window.THREE)return;try{$('wrap').hidden=false;draw3();$('board').style.display='none'}catch(e){$('wrap').hidden=true;$('board').style.display=''}};
 </script></body></html>
