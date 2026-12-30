@@ -39,10 +39,10 @@ body{background:linear-gradient(#f6a86b,#3d5a8a 55%,#13293d) fixed}
 </style></head><body>
 <div id="home">
 <h1>Magnatas da Cidade</h1>
-<div class="box"><b>Cada um no seu celular</b><br><input id="nick" placeholder="Seu nome" maxlength="12"><button onclick="host()">Criar sala</button><br>
+<div class="box"><b>Cada um no seu celular</b><br><input id="nick" placeholder="Seu nome" maxlength="12"><select id="sex"><option value="">👔 Empresário</option><option value="1">👠 Empresária</option></select><button onclick="host()">Criar sala</button><br>
 <input id="code" placeholder="Código da sala" maxlength="5"><button onclick="join()">Entrar</button><br><button onclick="join(true)">📺 Abrir tabuleiro na TV</button></div>
 <div class="box"><b>Um celular só, sem internet</b><br>
-<input id="names" value="Ana, Beto" aria-label="Nomes separados por vírgula"><button onclick="local()">Começar</button><button onclick="resume()">Continuar partida</button></div>
+<input id="names" value="Ana, Beto" aria-label="Nomes separados por vírgula" oninput="chars()"><div id="chars"></div><button onclick="local()">Começar</button><button onclick="resume()">Continuar partida</button></div>
 <p id="msg"></p></div>
 <div id="modal"></div><div id="toast"></div><div id="game" hidden><div id="wrap" hidden><canvas id="view"></canvas><div id="hud"></div></div><div id="board"></div><div id="panel"></div></div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -63,7 +63,7 @@ const CARDS=[['Troco esquecido','Você achou dinheiro no bolso.',10000],['Cashba
 ['Estacionamento','Você parou em vaga proibida.',-10000],['Conta de luz','A conta veio alta.',-20000],['Multa de trânsito','Excesso de velocidade.',-40000],['Festa','Você pagou o aniversário.',-60000],['Conserto','O telhado quebrou.',-80000],['Oficina','O carro precisou de motor novo.',-120000],['Reforma','A obra estourou o orçamento.',-180000],['Malha fina','A Receita cobrou a diferença.',-250000],['Enchente','Prejuízo grande no depósito.',-350000],['Blitz','Pague a multa e vá para a detenção.',-50000,'jail']];
 let S,me=null,peer,host_,conns=[];
 const newP=n=>({n,money:2500000,pos:0,jail:0,tries:0,hc:0,out:false});
-const fresh=names=>({pl:names.map(newP),turn:0,own:{},dice:[1,1],rolled:false,buy:false,dbl:0,started:true,cred:null,log:[]});
+const fresh=names=>({pl:names.map((n,j)=>({...newP(n),f:!!fem[j]})),turn:0,own:{},dice:[1,1],rolled:false,buy:false,dbl:0,started:true,cred:null,log:[]});
 const say=t=>{S.log.unshift(t);S.log.length=Math.min(S.log.length,60)};
 const cur=()=>S.pl[S.turn];
 const group=g=>B.map((s,i)=>i).filter(i=>B[i].g===g);
@@ -128,19 +128,23 @@ const ACT={
 function act(a,x){if(me!==null&&!host_){conns[0].send({a,x});return}apply(a,x)}
 function apply(a,x){if(!S.started||S.pl.filter(p=>!p.out).length<2)return;if(S.card&&a!='ok')return;if(S.trade&&a!='answer'&&a!='cancel')return;ACT[a](x);sync()}
 function sync(){conns.forEach(c=>c.open&&c.send({S,you:c.idx}));if(me===null)try{localStorage.mg2=JSON.stringify(S)}catch(e){}draw()}
+// offline: um botão por nome alterna o personagem
+const fem={0:true};
+function chars(){$('chars').innerHTML=$('names').value.split(',').map(x=>x.trim()).filter(Boolean).slice(0,6).map((n,j)=>`<button onclick="fem[${j}]=!fem[${j}];chars()">${fem[j]?'👠':'👔'} ${esc(n)}</button>`).join('')}
+chars();
 function local(){const n=$('names').value.split(',').map(s=>s.trim()).filter(Boolean).slice(0,6);if(n.length<2)return $('msg').textContent='Digite de 2 a 6 nomes.';S=fresh(n);sync()}
 function resume(){try{S=JSON.parse(localStorage.mg2);draw()}catch(e){$('msg').textContent='Nenhuma partida salva.'}}
 let room;
 function host(){if(!window.Peer)return $('msg').textContent='Sem internet: o modo online não carregou.';
  room=Math.random().toString(36).slice(2,7).toUpperCase().padEnd(5,'X');host_=true;me=0;
- S=fresh([$('nick').value||'Anfitrião']);S.started=false;
+ S=fresh([$('nick').value||'Anfitrião']);S.pl[0].f=!!$('sex').value;S.started=false;
  peer=new Peer('magnatas-'+room);peer.on('open',draw);
  peer.on('error',()=>$('msg').textContent='Falha na conexão. Recarregue e tente de novo.');
  peer.on('connection',c=>{c.on('data',d=>{
    if(d.tv){c.idx=-1;conns.push(c);sync()}
    else if(d.join!==undefined){const n=String(d.join).slice(0,12)||'Jogador '+(S.pl.length+1);
     const back=S.pl.findIndex((q,j)=>j&&q.n===n&&!conns.some(x=>x.idx===j&&x.open));
-    if(back>0)c.idx=back;else{if(S.started||S.pl.length>5||S.pl.some(q=>q.n===n))return c.close();c.idx=S.pl.length;S.pl.push(newP(n))}
+    if(back>0)c.idx=back;else{if(S.started||S.pl.length>5||S.pl.some(q=>q.n===n))return c.close();c.idx=S.pl.length;S.pl.push({...newP(n),f:!!d.f})}
     conns=conns.filter(x=>x.idx!==c.idx);conns.push(c);sync()}
    else if(c.idx===(d.a=='answer'?S.trade?.to:S.turn)&&Object.hasOwn(ACT,d.a))apply(d.a,d.x)});
   c.on('close',()=>say('Um jogador desconectou'))})}
@@ -148,7 +152,7 @@ function join(tv){if(!window.Peer)return $('msg').textContent='Sem internet: o m
  room=$('code').value.trim().toUpperCase();$('msg').textContent='Conectando…';peer=new Peer();
  peer.on('error',()=>$('msg').textContent='Sala não encontrada. Confira o código.');
  peer.on('open',()=>{const c=peer.connect('magnatas-'+room,{reliable:true});conns=[c];
-  c.on('open',()=>c.send(tv?{tv:1}:{join:$('nick').value}));
+  c.on('open',()=>c.send(tv?{tv:1}:{join:$('nick').value,f:!!$('sex').value}));
   c.on('data',d=>{S=d.S;me=d.you;draw()});
   c.on('close',()=>alert('Conexão encerrada. Recarregue e entre com o mesmo nome e código.'))})}
 function start(){if(S.pl.length>1){S.started=true;sync()}}
@@ -227,19 +231,39 @@ const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.5});
 function mesh(g,m,x,y,z,to){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;to.add(o);return o}
 const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
 const at=i=>{const[r,c]=xy(i);return[c-6,r-6]};
+// boneco empresário (terno, gravata, maleta) ou empresária (vestido social, cabelo longo, maleta)
+function person(g,col,f){g.clear();const suit=mat(col),skin=mat(0xf1c27d),dark=mat(0x1c1c22),hair=mat(f?0x5a2d0c:0x2b1b10),white=mat(0xffffff),gold=mat(0xf0cc6a);
+ const cyl=(a,b,h,m,x,y,z)=>mesh(new THREE.CylinderGeometry(a,b,h,14),m,x,y,z,g),ball=(q,m,x,y,z)=>mesh(new THREE.SphereGeometry(q,16,12),m,x,y,z,g);
+ [-.06,.06].forEach(x=>{cyl(.04,.035,.22,f?skin:dark,x,.13,0);mesh(box(.08,.04,.13),f?suit:dark,x,.02,.025,g)});
+ if(f){cyl(.09,.17,.22,suit,0,.29,0);cyl(.11,.085,.19,suit,0,.48,0)}else cyl(.14,.11,.34,suit,0,.41,0);
+ mesh(box(.07,.14,.03),white,0,.5,f?.1:.125,g);if(!f)mesh(box(.028,.14,.02),mat(0xb3121f),0,.49,.145,g);
+ [-1,1].forEach(d=>{cyl(.035,.03,.25,suit,d*.165,.44,0).rotation.z=d*.18;ball(.033,skin,d*.19,.31,0)});
+ ball(.14,skin,0,.71,0);[-.05,.05].forEach(x=>ball(.018,dark,x,.73,.13));mesh(box(.07,.015,.02),mat(0xa33a3a),0,.66,.132,g);
+ ball(.148,hair,0,.755,-.035);if(f){mesh(box(.27,.25,.09),hair,0,.64,-.09,g);ball(.02,gold,-.14,.68,.02);ball(.02,gold,.14,.68,.02)}
+ mesh(box(.17,.12,.06),mat(f?0x7a1f4a:0x4a2a12),.23,.22,0,g);mesh(box(.08,.03,.025),gold,.23,.295,0,g)}
+// centro do tabuleiro: cofre de magnata (prédios, moedas, cartola e nome em ouro)
+function center(x){const W=1024,g=x.createRadialGradient(512,512,60,512,512,720);g.addColorStop(0,'#14634a');g.addColorStop(1,'#06231c');
+ x.fillStyle=g;x.fillRect(0,0,W,W);x.strokeStyle='#d9ae4a';x.lineWidth=14;x.strokeRect(24,24,976,976);x.lineWidth=4;x.strokeRect(48,48,928,928);
+ x.translate(512,512);x.rotate(-Math.PI/4);
+ [120,190,150,260,310,230,170,210,130].forEach((h,i)=>{const bx=-297+i*66;x.fillStyle='#0b3b2e';x.fillRect(bx,-90-h,58,h);x.fillStyle='#f0cc6a';for(let y=-76-h;y<-105;y+=34){x.fillRect(bx+11,y,12,16);x.fillRect(bx+35,y,12,16)}});
+ const o=x.createLinearGradient(0,-80,0,80);o.addColorStop(0,'#fff1b0');o.addColorStop(.5,'#f0cc6a');o.addColorStop(1,'#a8761c');
+ x.textAlign='center';x.textBaseline='middle';x.font='900 138px Georgia';x.lineWidth=12;x.strokeStyle='#241600';x.strokeText('MAGNATAS',0,0,720);x.fillStyle=o;x.fillText('MAGNATAS',0,0,720);
+ x.font='bold 54px Georgia';x.fillText('◆ DA CIDADE ◆',0,110);
+ [-240,-120,0,120,240].forEach(cx=>{x.fillStyle=o;x.beginPath();x.arc(cx,215,44,0,7);x.fill();x.fillStyle='#5a3b00';x.font='bold 38px Georgia';x.fillText('R$',cx,217)});
+ x.font='150px serif';x.fillText('🎩',0,-445)}
 function init3d(){
  const cv=$('view'),R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true}),sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,.1,100);
  R.setPixelRatio(Math.min(devicePixelRatio,2));let W=0,H=0;R.shadowMap.enabled=true;
  sc.add(new THREE.HemisphereLight(0xffffff,0x334455,.75));const sun=new THREE.DirectionalLight(0xfff0d0,.65);sun.position.set(4,9,5);sun.castShadow=true;sc.add(sun);
- mesh(box(11.4,.6,11.4),mat(0x5a3418),0,-.35,0,sc);mesh(box(9,.06,9),mat(0x6cbf4b),0,-.02,0,sc);
- const logo=mesh(new THREE.PlaneGeometry(7,3.5),new THREE.MeshBasicMaterial({transparent:true,map:tex(512,256,x=>{x.fillStyle='#fff';x.strokeStyle='#13293d';x.textAlign='center';x.font='bold 84px Georgia';x.fillText('Magnatas',256,110);x.font='44px Georgia';x.fillText('da Cidade',256,180)})}),0,.02,-1.2,sc);
+ mesh(box(11.4,.6,11.4),mat(0x5a3418),0,-.35,0,sc);mesh(box(9,.06,9),mat(0x06231c),0,-.02,0,sc);
+ const logo=mesh(new THREE.PlaneGeometry(9,9),new THREE.MeshStandardMaterial({map:tex(1024,1024,center)}),0,.02,0,sc);
  logo.rotation.x=-Math.PI/2;
  const tiles=B.map((s,i)=>{const[x,z]=at(i),side=mat(0xb8ad92),top=new THREE.MeshStandardMaterial({map:tex(256,256,c=>{
    c.fillStyle='#fbf5e4';c.fillRect(0,0,256,256);c.fillStyle=GC[s.g]||'#13293d';c.fillRect(0,0,256,44);
    c.fillStyle='#17222b';c.textAlign='center';c.font='bold 62px sans-serif';s.n.split(' ').forEach((t,j)=>c.fillText(t,128,104+j*60,250));
    if(s.p){c.font='bold 46px sans-serif';c.fillText(s.p/1000+' mil',128,244)}})});
   const m=mesh(box(.96,.2,.96),[side,side,top,side,side,side],x,0,z,sc);m.i=i;return m});
- const pawns=COL.map(col=>{const g=new THREE.Group(),m=mat(col);mesh(new THREE.CylinderGeometry(.07,.17,.36,16),m,0,.18,0,g);mesh(new THREE.SphereGeometry(.11,16,12),m,0,.45,0,g);mesh(new THREE.CylinderGeometry(.09,.13,.1,12),mat(0x222222),0,.57,0,g);g.scale.setScalar(1.15);g.visible=false;g.at=0;g.t=0;sc.add(g);return g});
+ const pawns=COL.map(()=>{const g=new THREE.Group();g.scale.setScalar(1.25);g.visible=false;g.at=0;g.t=0;sc.add(g);return g});
  const faces=[3,4,1,6,2,5].map(v=>new THREE.MeshStandardMaterial({map:tex(128,128,c=>{c.fillStyle='#fff';c.fillRect(0,0,128,128);c.fillStyle='#b3202a';
   ({1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]})[v].forEach(k=>{c.beginPath();c.arc(30+34*(k%3),30+34*(k/3|0),13,0,7);c.fill()})})}));
  const dice=[-.55,.55].map(x=>mesh(box(.7,.7,.7),faces,x,.36,1.1,sc));
@@ -251,7 +275,7 @@ function init3d(){
  const ROT=[[0,0,0],[-1.5708,0,0],[0,0,1.5708],[0,0,-1.5708],[1.5708,0,0],[3.1416,0,0]];
  // animações: placa "VENDE-SE" retirada na compra; casa voando até o terreno
  let ev=S.ev?.id,anim=null;
- function play(e){const[x,z]=at(e.i),o=new THREE.Group();sc.add(o);
+ function play(e){if(anim){sc.remove(anim.o);pawns.forEach(g=>g.rotation.z=0)}const[x,z]=at(e.i),o=new THREE.Group();sc.add(o);
   if(e.type=='buy'){mesh(box(.08,.7,.08),mat(0x6d4c2f),0,.35,0,o);mesh(box(.9,.45,.08),new THREE.MeshStandardMaterial({map:tex(256,128,c=>{c.fillStyle='#d32f2f';c.fillRect(0,0,256,128);c.fillStyle='#fff';c.font='bold 46px sans-serif';c.textAlign='center';c.fillText('VENDE-SE',128,80)})}),0,.85,0,o);o.rotation.y=.785}
   else{mesh(box(.8,.6,.8),mat(0x2e9e4f),0,.3,0,o);mesh(new THREE.ConeGeometry(.65,.5,4),mat(0xc0392b),0,.85,0,o).rotation.y=.785}
   anim={o,x,z,t:0,type:e.type,i:e.i}}
@@ -262,13 +286,14 @@ function init3d(){
    else a.o.position.set(a.x+.25,t<.4?.1:.1+(t-.4)*5,a.z);
    const g=pawns[S.ev.p];if(a.type=='buy'&&g)g.rotation.z=t<.6?Math.sin(t*25)*.3:0;
    if(t>=1){sc.remove(a.o);anim=null;if(g)g.rotation.z=0}}
-  if(cv.clientWidth&&(cv.clientWidth!==W||cv.clientHeight!==H)){W=cv.clientWidth;H=cv.clientHeight;R.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();dist=Math.max(17.5,22/cam.aspect)}
+  if(cv.clientWidth&&(cv.clientWidth!==W||cv.clientHeight!==H)){W=cv.clientWidth;H=cv.clientHeight;R.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();dist=Math.max(18.5,25/cam.aspect)}
   if(S.n!==n){n=S.n;roll=50}
   dice.forEach((d,k)=>{if(roll){d.rotation.x+=.3+k*.05;d.rotation.z+=.25;d.position.y=.36+Math.sin(roll/50*3.14)*1.3}else{d.rotation.set(...ROT[S.dice[k]-1]);d.position.y=.36}});
   if(roll)roll--;
   pawns.forEach((g,j)=>{const q=S.pl[j];g.visible=!!q&&!q.out;if(!g.visible)return;
+   if(g.f!==!!q.f){g.f=!!q.f;person(g,COL[j],g.f)}g.rotation.y=yaw;
    if(!roll&&g.at!==q.pos){g.t+=.09;if(g.t>=1){g.t=0;g.at=(g.at+1)%40}}
-   const a=at(g.at),b=at(g.at===q.pos?g.at:(g.at+1)%40),ox=(j%3-1)*.26,oz=j<3?.05:.33;
+   const a=at(g.at),b=at(g.at===q.pos?g.at:(g.at+1)%40),ox=(j%3-1)*.3,oz=j<3?0:.38;
    g.position.set(a[0]+(b[0]-a[0])*g.t+ox,.1+Math.sin(g.t*3.14)*.4,a[1]+(b[1]-a[1])*g.t+oz)});
   cam.position.set(Math.sin(yaw)*Math.cos(pitch)*dist,Math.sin(pitch)*dist,Math.cos(yaw)*Math.cos(pitch)*dist);cam.lookAt(0,0,0);R.render(sc,cam)});
  return{built,busy:()=>roll>0||S.n!==n||!!anim||pawns.some((g,j)=>g.visible&&S.pl[j]&&g.at!==S.pl[j].pos)}}
