@@ -153,11 +153,12 @@ chars();
 function local(){const n=$('names').value.split(',').map(s=>s.trim()).filter(Boolean).slice(0,6);if(n.length<2)return $('msg').textContent='Digite de 2 a 6 nomes.';S=fresh(n);sync()}
 function resume(){try{S=JSON.parse(localStorage.mg2);draw()}catch(e){$('msg').textContent='Nenhuma partida salva.'}}
 let room;
-function host(){if(!window.Peer)return $('msg').textContent='Sem internet: o modo online não carregou.';
+function host(){if(!window.Peer)return $('msg').textContent='O modo online não carregou. Use o app (APK) ou abra o link do jogo no Chrome ou Safari, com internet. Não abra o arquivo direto.';
  room=Math.random().toString(36).slice(2,7).toUpperCase().padEnd(5,'X');host_=true;me=0;
  S=fresh([$('nick').value||'Anfitrião']);S.pl[0].c=+$('sex').value;S.started=false;
  peer=new Peer('magnatas-'+room);peer.on('open',draw);
  peer.on('error',()=>$('msg').textContent='Falha na conexão. Recarregue e tente de novo.');
+ peer.on('disconnected',revive);
  peer.on('connection',c=>{c.on('data',d=>{
    if(d.tv){c.idx=-1;conns.push(c);sync()}
    else if(d.join!==undefined){const n=String(d.join).slice(0,12)||'Jogador '+(S.pl.length+1);
@@ -167,12 +168,15 @@ function host(){if(!window.Peer)return $('msg').textContent='Sem internet: o mod
    else if(d.a=='force'){if(c.idx>=0)apply('force',{i:d.x?.i,j:c.idx})}
    else if(c.idx===(d.a=='answer'?S.trade?.to:S.turn)&&Object.hasOwn(ACT,d.a))apply(d.a,d.x)});
   c.on('close',()=>say('Um jogador desconectou'))})}
-function join(tv){if(!window.Peer)return $('msg').textContent='Sem internet: o modo online não carregou.';
- room=$('code').value.trim().toUpperCase();$('msg').textContent='Conectando…';peer=new Peer();
- peer.on('error',()=>$('msg').textContent='Sala não encontrada. Confira o código.');
+const revive=()=>setTimeout(()=>{if(host_&&peer&&peer.disconnected&&!peer.destroyed)peer.reconnect()},1500);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)revive()});
+function join(tv){if(!window.Peer)return $('msg').textContent='O modo online não carregou. Use o app (APK) ou abra o link do jogo no Chrome ou Safari, com internet. Não abra o arquivo direto.';
+ room=$('code').value.replace(/[^a-z0-9]/gi,'').toUpperCase();if(room.length!==5)return $('msg').textContent='O código tem 5 letras ou números.';peer?.destroy();$('msg').textContent='Conectando…';peer=new Peer('mg-conv-'+Math.random().toString(36).slice(2,12));
+ let ok=false;const late=setTimeout(()=>{if(!ok)$('msg').textContent='Não conectou. Deixe o jogo do anfitrião aberto na tela e tente outra rede (Wi-Fi no lugar de dados, ou o contrário).'},15000);
+ peer.on('error',e=>{clearTimeout(late);$('msg').textContent=e.type==='peer-unavailable'?'Sala não encontrada. Confira o código e deixe o jogo do anfitrião aberto.':'Falha na conexão ('+e.type+'). Confira a internet e tente de novo.'});
  peer.on('open',()=>{const c=peer.connect('magnatas-'+room,{reliable:true});conns=[c];
   c.on('open',()=>c.send(tv?{tv:1}:{join:$('nick').value,c:+$('sex').value}));
-  c.on('data',d=>{S=d.S;me=d.you;draw()});
+  c.on('data',d=>{ok=true;clearTimeout(late);S=d.S;me=d.you;draw()});
   c.on('close',()=>alert('Conexão encerrada. Recarregue e entre com o mesmo nome e código.'))})}
 function start(){if(S.pl.length>1){S.started=true;sync()}}
 let V=null,key='',seen;
